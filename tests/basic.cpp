@@ -1,4 +1,5 @@
 #include <format>
+#include <iterator>
 #include <nbytes.h>
 #include <vector>
 
@@ -59,4 +60,32 @@ TEST(hex, decode_two_byte_rejects_non_latin1) {
   char out[4] = {};
   size_t n = nbytes::HexDecode(out, sizeof(out), input, 2);
   EXPECT_EQ(n, 0u);
+}
+
+TEST(search, two_byte_views) {
+  const uint16_t subject[] = {0x1234, 0x789a, 0x5678, 0x1234, 0x5678};
+  const uint16_t pattern[] = {0x1234, 0x5678};
+  constexpr size_t length = std::size(subject);
+  alignas(uint16_t) unsigned char haystack_bytes[sizeof(subject) + 1];
+  alignas(uint16_t) unsigned char needle_bytes[sizeof(pattern) + 1];
+
+  for (size_t h = 0; h <= 1; ++h) {
+    memcpy(haystack_bytes + h, subject, sizeof(subject));
+    const auto *haystack =
+        reinterpret_cast<const uint16_t *>(haystack_bytes + h);
+    for (size_t n = 0; n <= 1; ++n) {
+      SCOPED_TRACE(::testing::Message()
+                   << "haystack offset " << h << ", needle offset " << n);
+      memcpy(needle_bytes + n, pattern, sizeof(pattern));
+      const auto *needle = reinterpret_cast<const uint16_t *>(needle_bytes + n);
+      EXPECT_EQ(nbytes::SearchString(haystack, length, needle, 1, 0, true), 0u);
+      EXPECT_EQ(
+          nbytes::SearchString(haystack, length, needle, 1, length, false), 3u);
+      EXPECT_EQ(nbytes::SearchString(haystack, length, needle, 2, 0, true), 3u);
+      EXPECT_EQ(
+          nbytes::SearchString(haystack, length, needle, 2, length, false), 3u);
+      EXPECT_EQ(nbytes::SearchString(haystack, length, needle, 2, 2, false),
+                length);
+    }
+  }
 }
